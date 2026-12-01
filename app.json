@@ -2,7 +2,7 @@
   "expo": {
     "name": "Chronos",
     "slug": "chronos",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -11,6 +11,7 @@
     ],
     "android": {
       "package": "app.chronos.alarm",
+      "versionCode": 2,
       "adaptiveIcon": {
         "backgroundColor": "#1A1112",
         "foregroundImage": "./assets/android-icon-foreground.png",
