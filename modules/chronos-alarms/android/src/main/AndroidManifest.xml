@@ -14,11 +14,20 @@
   <uses-permission android:name="android.permission.RECORD_AUDIO" />
   <!-- Android 16 Live Updates for the running timer and stopwatch. -->
   <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
+  <!-- Lets Chronos's own launcher shortcuts reach ClockIntentActivity, which requires it. -->
+  <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
 
   <queries>
     <intent>
       <action android:name="android.speech.RecognitionService" />
     </intent>
+    <!-- To see which app holds each clock default (DefaultClock.kt). -->
+    <intent><action android:name="android.intent.action.SET_ALARM" /></intent>
+    <intent><action android:name="android.intent.action.SET_TIMER" /></intent>
+    <intent><action android:name="android.intent.action.SHOW_ALARMS" /></intent>
+    <intent><action android:name="android.intent.action.DISMISS_ALARM" /></intent>
+    <intent><action android:name="android.intent.action.SNOOZE_ALARM" /></intent>
+    <intent><action android:name="android.intent.action.DISMISS_TIMER" /></intent>
   </queries>
 
   <application>
@@ -85,5 +94,52 @@
       android:name="expo.modules.chronosalarms.clock.ClockActionReceiver"
       android:exported="false"
       android:directBootAware="true" />
+
+    <!--
+      Clock requests from Google Assistant, Gemini, launchers and automation apps
+      (android.provider.AlarmClock), plus Chronos's App Actions. No UI; see ClockIntentActivity.
+    -->
+    <activity
+      android:name="expo.modules.chronosalarms.voice.ClockIntentActivity"
+      android:exported="true"
+      android:permission="com.android.alarm.permission.SET_ALARM"
+      android:theme="@android:style/Theme.NoDisplay"
+      android:taskAffinity=""
+      android:excludeFromRecents="true"
+      android:noHistory="true"
+      android:showWhenLocked="true">
+      <intent-filter>
+        <action android:name="android.intent.action.SET_ALARM" />
+        <category android:name="android.intent.category.DEFAULT" />
+      </intent-filter>
+      <intent-filter>
+        <action android:name="android.intent.action.SHOW_ALARMS" />
+        <category android:name="android.intent.category.DEFAULT" />
+      </intent-filter>
+      <intent-filter>
+        <action android:name="android.intent.action.DISMISS_ALARM" />
+        <category android:name="android.intent.category.DEFAULT" />
+      </intent-filter>
+      <intent-filter>
+        <action android:name="android.intent.action.SNOOZE_ALARM" />
+        <category android:name="android.intent.category.DEFAULT" />
+      </intent-filter>
+      <intent-filter>
+        <action android:name="android.intent.action.SET_TIMER" />
+        <category android:name="android.intent.category.DEFAULT" />
+      </intent-filter>
+      <intent-filter>
+        <action android:name="android.intent.action.SHOW_TIMERS" />
+        <category android:name="android.intent.category.DEFAULT" />
+      </intent-filter>
+      <intent-filter>
+        <action android:name="android.intent.action.DISMISS_TIMER" />
+        <category android:name="android.intent.category.DEFAULT" />
+      </intent-filter>
+      <intent-filter>
+        <action android:name="app.chronos.action.FEATURE" />
+        <category android:name="android.intent.category.DEFAULT" />
+      </intent-filter>
+    </activity>
   </application>
 </manifest>

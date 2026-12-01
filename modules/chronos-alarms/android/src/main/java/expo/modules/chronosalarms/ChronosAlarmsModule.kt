@@ -5,6 +5,7 @@ import expo.modules.chronosalarms.schedule.*
 import expo.modules.chronosalarms.ringing.*
 import expo.modules.chronosalarms.ui.*
 import expo.modules.chronosalarms.clock.*
+import expo.modules.chronosalarms.voice.DefaultClock
 import expo.modules.chronosalarms.R
 
 import android.Manifest
@@ -240,6 +241,23 @@ class ChronosAlarmsModule : Module() {
         openSettings(Intent(AndroidSettings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
       }
     }
+
+    // region Default clock app: Android keeps one "Always" choice per clock intent.
+
+    Function("getDefaultClockStatus") { DefaultClock.status(context) }
+
+    Function("requestDefaultClock") { action: String ->
+      val activity = appContext.currentActivity ?: return@Function false
+      if (action !in DefaultClock.ACTIONS) return@Function false
+      DefaultClock.request(activity, action)
+    }
+
+    Function("openClockAppInfo") { pkg: String ->
+      val activity = appContext.currentActivity ?: return@Function false
+      DefaultClock.openAppInfo(activity, pkg)
+    }
+
+    // endregion
 
     Function("getDefaultSoundTitle") {
       val ctx = context

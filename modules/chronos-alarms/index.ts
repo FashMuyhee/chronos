@@ -78,6 +78,14 @@ export type PermissionStatus = {
   microphone: boolean;
 };
 
+/** Who opens one clock action: Chronos, the system chooser ("ask"), or another app. */
+export type DefaultClockEntry = {
+  action: string;
+  holder: 'chronos' | 'ask' | 'other';
+  appPackage: string | null;
+  appName: string | null;
+};
+
 export type PickedSound =
   | { cancelled: true }
   | { cancelled: false; uri: string | null; title: string | null };
@@ -136,6 +144,12 @@ declare class ChronosAlarmsModule extends NativeModule<ChronosAlarmsEvents> {
   openExactAlarmSettings(): void;
   openNotificationSettings(): void;
   requestBatteryUnrestricted(): void;
+  /** One entry per clock action Chronos handles, most important first. */
+  getDefaultClockStatus(): DefaultClockEntry[];
+  /** Sends the action so Android shows its chooser; picking Chronos there does nothing else. */
+  requestDefaultClock(action: string): boolean;
+  /** App info for the app holding a default, where it can be cleared. */
+  openClockAppInfo(pkg: string): boolean;
   getDefaultSoundTitle(): string;
   pickSound(currentUri: string | null): Promise<PickedSound>;
 

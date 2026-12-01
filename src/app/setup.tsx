@@ -13,6 +13,7 @@ import { router } from 'expo-router';
 
 import ChronosAlarms from '../../modules/chronos-alarms';
 import { useAlarms, useNow } from '../features/alarms';
+import { useDefaultClock } from '../features/settings';
 import { icons, positionOf, RowItem, Screen, TickClock, Txt, useTheme, withAlpha } from '../ui';
 
 /**
@@ -24,6 +25,7 @@ export default function Setup() {
   const { colors } = useTheme();
   const now = useNow();
   const p = data.permissions;
+  const defaultClock = useDefaultClock();
   const firstRun = !data.settings.setupDone;
 
   const items: {
@@ -82,6 +84,19 @@ export default function Setup() {
         await ChronosAlarms.requestMicrophone();
         data.refresh();
       },
+    },
+    {
+      key: 'defaultClock',
+      icon: icons.schedule,
+      title: 'Default clock app (optional)',
+      hint:
+        defaultClock.done > 0
+          ? `${defaultClock.done} of ${defaultClock.entries.length} set`
+          : 'So “Hey Google, set an alarm” uses Chronos',
+      ok: defaultClock.isDefault,
+      optional: true,
+      // Another app's defaults have to be cleared by hand, which the full screen explains.
+      fix: () => (defaultClock.blocked.length > 0 ? router.push('/default-clock') : defaultClock.start()),
     },
   ];
 

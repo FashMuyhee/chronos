@@ -44,6 +44,7 @@
           }
         }
       ],
+      "./plugins/withClockActions",
       "./plugins/withAnimatedSplash",
       [
         "expo-splash-screen",

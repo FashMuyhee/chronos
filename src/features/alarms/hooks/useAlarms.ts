@@ -4,6 +4,7 @@ import { AppState } from 'react-native';
 import ChronosAlarms, {
   type Alarm,
   type AlarmSettings,
+  type DefaultClockEntry,
   type NextAlarm,
   type PermissionStatus,
 } from '../../../../modules/chronos-alarms';
@@ -14,6 +15,8 @@ export type ChronosData = {
   next: NextAlarm | null;
   snoozed: { alarmId: string; triggerAt: number }[];
   permissions: PermissionStatus;
+  /** Which app opens each clock action (set alarm, set timer, ...). */
+  defaultClock: DefaultClockEntry[];
   refresh: () => void;
   saveSettings: (patch: Partial<AlarmSettings>) => void;
 };
@@ -25,6 +28,7 @@ function read() {
     next: ChronosAlarms.getNextAlarm(),
     snoozed: ChronosAlarms.getSnoozed(),
     permissions: ChronosAlarms.getPermissionStatus(),
+    defaultClock: ChronosAlarms.getDefaultClockStatus(),
   };
 }
 

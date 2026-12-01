@@ -1,6 +1,7 @@
 package expo.modules.chronosalarms.clock
 
 import android.content.Context
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.util.Log
@@ -9,30 +10,52 @@ import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
 import expo.modules.chronosalarms.R
+import expo.modules.chronosalarms.voice.ClockIntentActivity
 
 /**
- * Long-press launcher shortcuts: New alarm, Timer and Stopwatch. Each opens an Expo Router deep
- * link, so JS decides what to show.
+ * Long-press launcher shortcuts: New alarm, Timer and Stopwatch open an Expo Router deep link, so
+ * JS decides what to show. Start stopwatch acts first, through [ClockIntentActivity], so it is
+ * counting before the app has drawn.
  */
 object AppShortcuts {
   private const val TAG = "ChronosShortcuts"
 
-  private data class Entry(val id: String, val label: String, val longLabel: String, val path: String, val icon: Int)
+  /** [path] is a deep link to open; [feature] is a ClockCommands feature to run instead. */
+  private data class Entry(
+    val id: String,
+    val label: String,
+    val longLabel: String,
+    val icon: Int,
+    val path: String? = null,
+    val feature: String? = null
+  )
 
   private val entries = listOf(
-    Entry("new_alarm", "New alarm", "Add an alarm", "alarm/new", R.drawable.chronos_ic_add),
-    Entry("timer", "Timer", "Start a timer", "timer", R.drawable.chronos_ic_hourglass_top),
-    Entry("stopwatch", "Stopwatch", "Open the stopwatch", "stopwatch", R.drawable.chronos_ic_timer)
+    Entry("new_alarm", "New alarm", "Add an alarm", R.drawable.chronos_ic_add, path = "alarm/new"),
+    Entry("timer", "Timer", "Start a timer", R.drawable.chronos_ic_hourglass_top, path = "timer"),
+    Entry("stopwatch", "Stopwatch", "Open the stopwatch", R.drawable.chronos_ic_timer, path = "stopwatch"),
+    Entry("start_stopwatch", "Start stopwatch", "Start the stopwatch", R.drawable.chronos_ic_play_arrow, feature = "start_stopwatch")
   )
+
+  private fun intentFor(context: Context, e: Entry): Intent =
+    if (e.feature != null) {
+      Intent(context, ClockIntentActivity::class.java)
+        .setAction(ClockIntentActivity.ACTION_FEATURE)
+        .putExtra(ClockIntentActivity.EXTRA_FEATURE, e.feature)
+    } else {
+      ClockNotifications.deepLink(context, e.path ?: "")
+    }
 
   fun publish(context: Context) {
     runCatching {
-      val shortcuts = entries.mapIndexed { rank, e ->
+      // Launchers show at most getMaxShortcutCountPerActivity (usually 4 or 5); keep the first ones.
+      val max = ShortcutManagerCompat.getMaxShortcutCountPerActivity(context).coerceAtLeast(1)
+      val shortcuts = entries.take(max).mapIndexed { rank, e ->
         ShortcutInfoCompat.Builder(context, e.id)
           .setShortLabel(e.label)
           .setLongLabel(e.longLabel)
           .setIcon(icon(context, e.icon))
-          .setIntent(ClockNotifications.deepLink(context, e.path))
+          .setIntent(intentFor(context, e))
           .setRank(rank)
           .build()
       }
