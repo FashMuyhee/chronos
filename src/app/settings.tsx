@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 
 import {
   AppearanceSection,
+  DefaultClockSection,
   GiveUpSection,
   PhrasesSection,
   ReliabilitySection,
@@ -22,6 +23,7 @@ export default function Settings() {
       <GiveUpSection />
       <SoundSection />
       <ReliabilitySection />
+      <DefaultClockSection />
     </Screen>
   );
 }

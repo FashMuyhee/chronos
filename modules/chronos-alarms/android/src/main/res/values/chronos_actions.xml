@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Names and spoken synonyms for Chronos's App Actions (actions.intent.OPEN_APP_FEATURE), used by
+  res/xml/chronos_shortcuts.xml, which plugins/withClockActions.js generates in the app.
+  "Hey Google, start stopwatch on Chronos" matches a synonym and sends its shortcut id.
+-->
+<resources>
+  <string name="chronos_feature_alarms">Alarms</string>
+  <string name="chronos_feature_new_alarm">New alarm</string>
+  <string name="chronos_feature_timer">Timer</string>
+  <string name="chronos_feature_pause_timer">Pause timer</string>
+  <string name="chronos_feature_resume_timer">Resume timer</string>
+  <string name="chronos_feature_add_timer_minute">Add a minute</string>
+  <string name="chronos_feature_cancel_timer">Cancel timer</string>
+  <string name="chronos_feature_stopwatch">Stopwatch</string>
+  <string name="chronos_feature_start_stopwatch">Start stopwatch</string>
+  <string name="chronos_feature_pause_stopwatch">Pause stopwatch</string>
+  <string name="chronos_feature_lap_stopwatch">Lap</string>
+  <string name="chronos_feature_reset_stopwatch">Reset stopwatch</string>
+  <string name="chronos_feature_settings">Settings</string>
+
+  <string-array name="chronos_synonyms_alarms">
+    <item>alarms</item>
+    <item>my alarms</item>
+    <item>alarm list</item>
+  </string-array>
+  <string-array name="chronos_synonyms_new_alarm">
+    <item>new alarm</item>
+    <item>add alarm</item>
+    <item>add an alarm</item>
+    <item>create alarm</item>
+  </string-array>
+  <string-array name="chronos_synonyms_timer">
+    <item>timer</item>
+    <item>my timer</item>
+  </string-array>
+  <string-array name="chronos_synonyms_pause_timer">
+    <item>pause timer</item>
+    <item>pause the timer</item>
+  </string-array>
+  <string-array name="chronos_synonyms_resume_timer">
+    <item>resume timer</item>
+    <item>resume the timer</item>
+    <item>continue timer</item>
+  </string-array>
+  <string-array name="chronos_synonyms_add_timer_minute">
+    <item>add a minute</item>
+    <item>add one minute</item>
+    <item>plus one minute</item>
+  </string-array>
+  <string-array name="chronos_synonyms_cancel_timer">
+    <item>cancel timer</item>
+    <item>cancel the timer</item>
+    <item>stop timer</item>
+    <item>stop the timer</item>
+  </string-array>
+  <string-array name="chronos_synonyms_stopwatch">
+    <item>stopwatch</item>
+    <item>the stopwatch</item>
+  </string-array>
+  <string-array name="chronos_synonyms_start_stopwatch">
+    <item>start stopwatch</item>
+    <item>start the stopwatch</item>
+    <item>start a stopwatch</item>
+    <item>resume stopwatch</item>
+  </string-array>
+  <string-array name="chronos_synonyms_pause_stopwatch">
+    <item>pause stopwatch</item>
+    <item>pause the stopwatch</item>
+    <item>stop stopwatch</item>
+    <item>stop the stopwatch</item>
+  </string-array>
+  <string-array name="chronos_synonyms_lap_stopwatch">
+    <item>lap</item>
+    <item>new lap</item>
+    <item>record a lap</item>
+    <item>stopwatch lap</item>
+  </string-array>
+  <string-array name="chronos_synonyms_reset_stopwatch">
+    <item>reset stopwatch</item>
+    <item>reset the stopwatch</item>
+    <item>clear stopwatch</item>
+  </string-array>
+  <string-array name="chronos_synonyms_settings">
+    <item>settings</item>
+    <item>alarm settings</item>
+  </string-array>
+</resources>
