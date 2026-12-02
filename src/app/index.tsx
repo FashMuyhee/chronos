@@ -71,7 +71,7 @@ export default function Home() {
           <AlarmsPage />
         </ScreenBody>
         <ScreenBody title="Timer" large bottomSpace={BAR_SPACE}>
-          <TimerPage timer={clock.timer} />
+          <TimerPage timers={clock.timers} />
         </ScreenBody>
         <ScreenBody title="Stopwatch" large bottomSpace={BAR_SPACE}>
           <StopwatchPage stopwatch={clock.stopwatch} />

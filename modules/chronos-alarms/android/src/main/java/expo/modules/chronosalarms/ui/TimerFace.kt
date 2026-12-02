@@ -44,11 +44,14 @@ import androidx.compose.ui.unit.sp
 import androidx.graphics.shapes.Morph
 import expo.modules.chronosalarms.clock.ClockEngine
 import expo.modules.chronosalarms.clock.ClockNotifications
+import expo.modules.chronosalarms.clock.TimerState
 import expo.modules.chronosalarms.clock.TimerStatus
 import expo.modules.kotlin.views.ComposeProps
 import kotlin.math.sin
 
 data class TimerFaceProps(
+  /** Which timer to draw; see ClockEngine.timers. */
+  val timerId: String? = null,
   val size: Float? = null,
   val accentColor: String? = null,
   val containerColor: String? = null,
@@ -60,9 +63,10 @@ data class TimerFaceProps(
 ) : ComposeProps
 
 /**
- * The running timer's face. A twelve-scallop cookie turns slowly while the timer runs, melts
- * into a circle when paused and bursts into a sun when time is up, every change on a spring. A
- * thick ring around it empties clockwise. Tapping the face pauses or resumes.
+ * One running timer's face. Its style's shape (a twelve-scallop cookie for the first timer, a
+ * clover, flower and so on for the others) turns slowly while it runs, melts into a circle when
+ * paused and bursts into a sun when time is up, every change on a spring. A thick ring around it
+ * empties clockwise. Tapping the face pauses, resumes, or stops the ring.
  *
  * It reads [ClockEngine] directly and redraws per frame, so JS never streams the time.
  */
@@ -79,7 +83,10 @@ fun TimerFace(props: TimerFaceProps) {
   val reduceMotion = remember { animationsOff(context) }
   val faceSize = props.size ?: 300f
 
-  val timer by ClockEngine.timer.collectAsState()
+  val timers by ClockEngine.timers.collectAsState()
+  // A timer that was just removed keeps its last look until JS unmounts this view.
+  val last = remember { arrayOf(TimerState()) }
+  val timer = timers.firstOrNull { it.id == props.timerId }?.also { last[0] = it } ?: last[0]
   val running = timer.status == TimerStatus.RUNNING
   val ringing = timer.status == TimerStatus.RINGING
   var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -96,8 +103,9 @@ fun TimerFace(props: TimerFaceProps) {
   // The ring is the true remaining fraction, frame by frame; it only fills when time is up.
   val shownFraction = if (ringing) 1f else fraction
 
-  val toCircle = remember { Morph(MaterialShapes.Cookie12Sided, MaterialShapes.Circle) }
-  val toSun = remember { Morph(MaterialShapes.Cookie12Sided, MaterialShapes.VerySunny) }
+  val base = TimerStyles.of(timer.style).shape
+  val toCircle = remember(base) { Morph(base, MaterialShapes.Circle) }
+  val toSun = remember(base) { Morph(base, MaterialShapes.VerySunny) }
   val path = remember { Path() }
 
   val interaction = remember { MutableInteractionSource() }
@@ -106,9 +114,10 @@ fun TimerFace(props: TimerFaceProps) {
 
   val readout = if (ringing) "−" + ClockNotifications.formatClock((-remaining).coerceAtLeast(0) / 1000 * 1000)
   else ClockNotifications.formatClock(remaining.coerceAtLeast(0))
+  val compact = faceSize < 220f
   val caption = when (timer.status) {
     TimerStatus.RINGING -> "Time's up"
-    TimerStatus.PAUSED -> "Paused · tap to resume"
+    TimerStatus.PAUSED -> if (compact) "Paused" else "Paused · tap to resume"
     else -> "of ${ClockNotifications.formatLength(timer.totalMs)}"
   }
 
@@ -118,17 +127,17 @@ fun TimerFace(props: TimerFaceProps) {
       .graphicsLayer { scaleX = press; scaleY = press }
       .clickable(interactionSource = interaction, indication = null) {
         when (timer.status) {
-          TimerStatus.RUNNING -> ClockEngine.pauseTimer(context)
-          TimerStatus.PAUSED -> ClockEngine.resumeTimer(context)
-          TimerStatus.RINGING -> ClockEngine.resetTimer(context)
+          TimerStatus.RUNNING -> ClockEngine.pauseTimer(context, timer.id)
+          TimerStatus.PAUSED -> ClockEngine.resumeTimer(context, timer.id)
+          TimerStatus.RINGING -> ClockEngine.resetTimer(context, timer.id)
           TimerStatus.IDLE -> Unit
         }
       }
-      .semantics { contentDescription = "$readout. $caption" },
+      .semantics { contentDescription = listOf(timer.name(), readout, caption).filter { it.isNotBlank() }.joinToString(". ") },
     contentAlignment = Alignment.Center
   ) {
     Canvas(Modifier.fillMaxSize()) {
-      val stroke = 14.dp.toPx()
+      val stroke = (if (compact) 10 else 14).dp.toPx()
       val inset = stroke / 2
       val arcSize = Size(size.width - stroke, size.height - stroke)
       val ringColor = if (ringing) alert else accent
@@ -138,7 +147,7 @@ fun TimerFace(props: TimerFaceProps) {
       }
 
       // The shape, inset from the ring. It turns once every 40 s while running.
-      val gap = stroke + 14.dp.toPx()
+      val gap = stroke + (if (compact) 11 else 14).dp.toPx()
       val shapeSize = Size(size.width - gap * 2, size.height - gap * 2)
       val spin = if (reduceMotion) 0f else (now % 40_000L) / 40_000f * 360f
       val pulse = if (ringing && !reduceMotion) 1f + 0.035f * sin(now / 140.0).toFloat() else 1f
@@ -163,7 +172,7 @@ fun TimerFace(props: TimerFaceProps) {
       )
       Text(
         text = caption,
-        style = TextStyle(fontFamily = ChronosTextFamily, fontSize = 15.sp, color = (if (ringing) onAlertContainer else onContainer).copy(alpha = 0.75f))
+        style = TextStyle(fontFamily = ChronosTextFamily, fontSize = (if (compact) 12 else 15).sp, color = (if (ringing) onAlertContainer else onContainer).copy(alpha = 0.75f))
       )
     }
   }

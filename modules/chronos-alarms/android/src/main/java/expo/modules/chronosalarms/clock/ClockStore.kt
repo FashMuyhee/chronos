@@ -2,7 +2,9 @@ package expo.modules.chronosalarms.clock
 
 import android.content.Context
 import android.content.SharedPreferences
+import org.json.JSONArray
 import org.json.JSONObject
+import java.util.UUID
 
 /** Timer and stopwatch persistence, in device-protected storage like AlarmStore. */
 class ClockStore private constructor(context: Context) {
@@ -10,12 +12,25 @@ class ClockStore private constructor(context: Context) {
     context.createDeviceProtectedStorageContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
   @Synchronized
-  fun timer(): TimerState =
-    prefs.getString(KEY_TIMER, null)?.let { runCatching { TimerState.fromJson(JSONObject(it)) }.getOrNull() } ?: TimerState()
+  fun timers(): List<TimerState> {
+    prefs.getString(KEY_TIMERS, null)?.let { raw ->
+      return runCatching {
+        val arr = JSONArray(raw)
+        List(arr.length()) { TimerState.fromJson(arr.getJSONObject(it)) }.filter { it.active && it.id.isNotEmpty() }
+      }.getOrDefault(emptyList())
+    }
+    // Before 1.2 there was one timer under KEY_TIMER: carry a live one over as the first slot.
+    val legacy = prefs.getString(KEY_TIMER, null)
+      ?.let { runCatching { TimerState.fromJson(JSONObject(it)) }.getOrNull() }
+      ?.takeIf { it.active }
+      ?.copy(id = UUID.randomUUID().toString(), style = 0)
+    return listOfNotNull(legacy)
+  }
 
   @Synchronized
-  fun saveTimer(state: TimerState) {
-    prefs.edit().putString(KEY_TIMER, state.toJson().toString()).apply()
+  fun saveTimers(timers: List<TimerState>) {
+    val arr = JSONArray().apply { timers.forEach { put(it.toJson()) } }
+    prefs.edit().putString(KEY_TIMERS, arr.toString()).remove(KEY_TIMER).apply()
   }
 
   @Synchronized
@@ -31,6 +46,7 @@ class ClockStore private constructor(context: Context) {
   companion object {
     private const val PREFS = "chronos_clock"
     private const val KEY_TIMER = "timer"
+    private const val KEY_TIMERS = "timers"
     private const val KEY_STOPWATCH = "stopwatch"
 
     @Volatile private var instance: ClockStore? = null

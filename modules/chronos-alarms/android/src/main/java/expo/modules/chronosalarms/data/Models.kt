@@ -148,7 +148,9 @@ data class Settings(
   val theme: String = "system",
   val defaultSoundUri: String? = null,
   val defaultSoundTitle: String? = null,
-  val setupDone: Boolean = false
+  val setupDone: Boolean = false,
+  /** How the Timer page lays out two or more timers: "grid" or "list". */
+  val timerLayout: String = "grid"
 ) {
   fun toJson(): JSONObject = JSONObject().apply {
     put("snoozeMinutes", snoozeMinutes)
@@ -164,6 +166,7 @@ data class Settings(
     put("defaultSoundUri", defaultSoundUri ?: JSONObject.NULL)
     put("defaultSoundTitle", defaultSoundTitle ?: JSONObject.NULL)
     put("setupDone", setupDone)
+    put("timerLayout", timerLayout)
   }
 
   fun toMap(): Map<String, Any?> = mapOf(
@@ -179,7 +182,8 @@ data class Settings(
     "theme" to theme,
     "defaultSoundUri" to defaultSoundUri,
     "defaultSoundTitle" to defaultSoundTitle,
-    "setupDone" to setupDone
+    "setupDone" to setupDone,
+    "timerLayout" to timerLayout
   )
 
   /** The phrase of the day, so it changes daily but stays the same through snoozes. */
@@ -213,7 +217,8 @@ data class Settings(
         theme = o.optString("theme", "system"),
         defaultSoundUri = o.optStringOrNull("defaultSoundUri"),
         defaultSoundTitle = o.optStringOrNull("defaultSoundTitle"),
-        setupDone = o.optBoolean("setupDone", false)
+        setupDone = o.optBoolean("setupDone", false),
+        timerLayout = o.optString("timerLayout", "grid")
       )
     }
 
@@ -235,7 +240,8 @@ data class Settings(
         theme = str("theme", base.theme) ?: "system",
         defaultSoundUri = str("defaultSoundUri", base.defaultSoundUri),
         defaultSoundTitle = str("defaultSoundTitle", base.defaultSoundTitle),
-        setupDone = (m["setupDone"] as? Boolean) ?: base.setupDone
+        setupDone = (m["setupDone"] as? Boolean) ?: base.setupDone,
+        timerLayout = (str("timerLayout", base.timerLayout) ?: "grid").takeIf { it == "grid" || it == "list" } ?: base.timerLayout
       )
     }
   }

@@ -68,6 +68,8 @@ export function GlassTabScaffold({ onTabSelect, onPageChange, ...rest }: GlassTa
 }
 
 export type TimerFaceProps = {
+  /** The timer to draw, from `ClockState.timers`. */
+  timerId: string;
   size?: number;
   accentColor?: string;
   containerColor?: string;
@@ -80,7 +82,7 @@ export type TimerFaceProps = {
 
 const NativeTimerFace = requireNativeView<TimerFaceProps>('ChronosAlarms', 'TimerFaceView');
 
-/** The running timer: a turning cookie that morphs on pause and when time is up. Tap toggles. */
+/** One timer in its style's shape, turning while it runs and morphing on pause and when time is up. Tap toggles. */
 export function TimerFace(props: TimerFaceProps) {
   return <NativeTimerFace {...props} />;
 }

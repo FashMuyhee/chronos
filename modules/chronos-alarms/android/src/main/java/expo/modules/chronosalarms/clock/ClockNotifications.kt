@@ -13,6 +13,7 @@ import androidx.core.graphics.drawable.IconCompat
 import expo.modules.chronosalarms.R
 import expo.modules.chronosalarms.ringing.Notifications
 import expo.modules.chronosalarms.ui.TimerRingingActivity
+import expo.modules.chronosalarms.ui.TimerStyles
 
 /**
  * Timer and stopwatch notifications. The running ones use the system chronometer, so the shade
@@ -24,9 +25,16 @@ import expo.modules.chronosalarms.ui.TimerRingingActivity
  */
 object ClockNotifications {
   const val CHANNEL_CLOCK = "chronos_clock"
-  const val ID_TIMER = 4301
   const val ID_STOPWATCH = 4302
-  const val ID_TIMER_RING = 4303
+  /** Before several timers: one id each for the countdown and its ring. Only cleared now. */
+  val LEGACY_TIMER_IDS = listOf(4301, 4303)
+  private const val ID_TIMER_BASE = 4310
+  private const val ID_TIMER_RING_BASE = 4320
+
+  /** Each timer's countdown and ring notifications live at its style slot. */
+  fun timerId(t: TimerState) = ID_TIMER_BASE + t.style
+  fun ringId(t: TimerState) = ID_TIMER_RING_BASE + t.style
+  fun allTimerIds(): List<Int> = (0 until ClockEngine.MAX_TIMERS).flatMap { listOf(ID_TIMER_BASE + it, ID_TIMER_RING_BASE + it) }
 
   /** Android 16 (API 36) added promoted ongoing notifications and ProgressStyle. */
   val liveUpdates: Boolean get() = Build.VERSION.SDK_INT >= 36
@@ -52,25 +60,30 @@ object ClockNotifications {
     val now = System.currentTimeMillis()
     val remaining = t.remaining(now).coerceAtLeast(0)
     val running = t.status == TimerStatus.RUNNING
-    val builder = base(context, CHANNEL_CLOCK, "timer")
+    val accent = TimerStyles.notificationAccent(t.style)
+    val name = t.name()
+    val builder = base(context, CHANNEL_CLOCK, "timer", t)
+      .setColor(accent)
       .setSmallIcon(R.drawable.chronos_ic_hourglass_top)
-      .setContentTitle(if (running) "Timer" else "Timer paused")
+      .setContentTitle(if (running) name else "$name paused")
       .setContentText(if (running) "${formatLength(t.totalMs)} timer" else "${formatClock(remaining)} left")
+      // Each timer is its own notification; a group key would bundle them into one row.
+      .setSortKey("timer-${t.style}")
     if (running) {
       builder.setUsesChronometer(true).setChronometerCountDown(true).setShowWhen(true).setWhen(t.endAt)
-      builder.addAction(R.drawable.chronos_ic_pause, "Pause", action(context, ClockActionReceiver.TIMER_PAUSE))
+      builder.addAction(R.drawable.chronos_ic_pause, "Pause", action(context, ClockActionReceiver.TIMER_PAUSE, t))
     } else {
       builder.setShowWhen(false).setShortCriticalText(formatClock(remaining))
-      builder.addAction(R.drawable.chronos_ic_play_arrow, "Resume", action(context, ClockActionReceiver.TIMER_RESUME))
+      builder.addAction(R.drawable.chronos_ic_play_arrow, "Resume", action(context, ClockActionReceiver.TIMER_RESUME, t))
     }
-    builder.addAction(0, "+1 min", action(context, ClockActionReceiver.TIMER_ADD))
-    builder.addAction(R.drawable.chronos_ic_stop, "Cancel", action(context, ClockActionReceiver.TIMER_RESET))
+    builder.addAction(0, "+1 min", action(context, ClockActionReceiver.TIMER_ADD, t))
+    builder.addAction(R.drawable.chronos_ic_stop, "Cancel", action(context, ClockActionReceiver.TIMER_RESET, t))
     if (liveUpdates && t.totalMs > 0) {
       val max = 1000
       val done = (((t.totalMs - remaining).toDouble() / t.totalMs) * max).toInt().coerceIn(0, max)
       builder.setStyle(
         NotificationCompat.ProgressStyle()
-          .setProgressSegments(listOf(NotificationCompat.ProgressStyle.Segment(max).setColor(ACCENT)))
+          .setProgressSegments(listOf(NotificationCompat.ProgressStyle.Segment(max).setColor(accent)))
           .setStyledByProgress(true)
           .setProgressTrackerIcon(IconCompat.createWithResource(context, R.drawable.chronos_ic_hourglass_top))
           .setProgress(done)
@@ -83,15 +96,15 @@ object ClockNotifications {
   private fun timesUp(context: Context, t: TimerState): Notification {
     val fullScreen = PendingIntent.getActivity(
       context,
-      40,
+      40 + t.style,
       Intent(context, TimerRingingActivity::class.java)
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_USER_ACTION or Intent.FLAG_ACTIVITY_SINGLE_TOP),
       PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
     )
     return NotificationCompat.Builder(context, Notifications.CHANNEL_RINGING)
       .setSmallIcon(R.drawable.chronos_ic_hourglass_top)
-      .setColor(ACCENT)
-      .setContentTitle("Time's up")
+      .setColor(TimerStyles.notificationAccent(t.style))
+      .setContentTitle("Time's up: ${t.name()}")
       .setContentText("${formatLength(t.lastMs)} timer")
       .setCategory(NotificationCompat.CATEGORY_ALARM)
       .setPriority(NotificationCompat.PRIORITY_MAX)
@@ -104,8 +117,8 @@ object ClockNotifications {
       .setWhen(t.endAt)
       .setFullScreenIntent(fullScreen, true)
       .setContentIntent(fullScreen)
-      .addAction(0, "+1 min", action(context, ClockActionReceiver.TIMER_ADD))
-      .addAction(R.drawable.chronos_ic_stop, "Stop", action(context, ClockActionReceiver.TIMER_RESET))
+      .addAction(0, "+1 min", action(context, ClockActionReceiver.TIMER_ADD, t))
+      .addAction(R.drawable.chronos_ic_stop, "Stop", action(context, ClockActionReceiver.TIMER_RESET, t))
       .build()
   }
 
@@ -131,7 +144,7 @@ object ClockNotifications {
     return builder.build()
   }
 
-  private fun base(context: Context, channel: String, tab: String): NotificationCompat.Builder =
+  private fun base(context: Context, channel: String, tab: String, timer: TimerState? = null): NotificationCompat.Builder =
     NotificationCompat.Builder(context, channel)
       .setColor(ACCENT)
       .setCategory(NotificationCompat.CATEGORY_STOPWATCH)
@@ -143,7 +156,7 @@ object ClockNotifications {
       .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
       .setContentIntent(openTab(context, tab))
       .setDeleteIntent(
-        action(context, if (tab == "timer") ClockActionReceiver.TIMER_DISMISSED else ClockActionReceiver.STOPWATCH_DISMISSED)
+        action(context, if (tab == "timer") ClockActionReceiver.TIMER_DISMISSED else ClockActionReceiver.STOPWATCH_DISMISSED, timer)
       )
       .apply { if (liveUpdates) setRequestPromotedOngoing(true) }
 
@@ -160,9 +173,12 @@ object ClockNotifications {
     }
   }
 
-  private fun action(context: Context, action: String): PendingIntent {
+  /** A notification button. Timer buttons carry the timer's id and get a request code per slot. */
+  private fun action(context: Context, action: String, timer: TimerState? = null): PendingIntent {
     val intent = Intent(context, ClockActionReceiver::class.java).setAction(action)
-    return PendingIntent.getBroadcast(context, action.hashCode(), intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+    timer?.let { intent.putExtra(ClockActionReceiver.EXTRA_TIMER_ID, it.id) }
+    val code = action.hashCode() + (timer?.style ?: 0) * 7919
+    return PendingIntent.getBroadcast(context, code, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
   }
 
   /** 1:05:09, 5:09 or 0:09. */
