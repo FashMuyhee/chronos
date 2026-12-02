@@ -19,11 +19,12 @@ import expo.modules.chronosalarms.data.AlarmStore
 import expo.modules.chronosalarms.ringing.AlarmSound
 
 /**
- * Keeps the running timer and stopwatch alive in the background and owns their notifications.
- * When the timer reaches zero it also plays the alarm sound and vibrates until stopped.
+ * Keeps the running timers and stopwatch alive in the background and owns their notifications.
+ * When a timer reaches zero it also plays the alarm sound and vibrates until every ringing timer
+ * is stopped.
  *
- * A foreground service holds one notification. It anchors on the timer when there is one and on
- * the stopwatch otherwise; the other is posted as a normal notification beside it.
+ * A foreground service holds one notification. It anchors on a timer (a ringing one first) when
+ * there is one and on the stopwatch otherwise; the rest are posted as normal notifications.
  */
 class ClockService : Service() {
   private val handler = Handler(Looper.getMainLooper())
@@ -31,16 +32,17 @@ class ClockService : Service() {
   private var wakeLock: PowerManager.WakeLock? = null
   private var anchorId = 0
 
-  /** Live Update progress bars don't animate on their own; nudge the timer's once a second. */
+  /** Live Update progress bars don't animate on their own; nudge the running timers' once a second. */
   private val progressTick = object : Runnable {
     override fun run() {
-      if (ClockEngine.timer.value.status != TimerStatus.RUNNING) return
-      notifyTimer()
+      val running = ClockEngine.timers.value.filter { it.status == TimerStatus.RUNNING }
+      if (running.isEmpty()) return
+      notifyTimers(running)
       handler.postDelayed(this, 1_000)
     }
   }
 
-  private val ringLimit = Runnable { ClockEngine.resetTimer(this) }
+  private val ringLimit = Runnable { ClockEngine.expireRings(this) }
 
   override fun onBind(intent: Intent?): IBinder? = null
 
@@ -57,29 +59,35 @@ class ClockService : Service() {
 
   /** Brings sound and notifications in line with [ClockEngine]. Main thread only. */
   fun refresh() {
-    val timer = ClockEngine.timer.value
+    val timers = ClockEngine.timers.value
     val stopwatch = ClockEngine.stopwatch.value
-    if (timer.status == TimerStatus.RINGING) startRinging() else stopRinging()
+    val ringing = timers.filter { it.status == TimerStatus.RINGING }
+    if (ringing.isNotEmpty()) startRinging(ringing) else stopRinging()
 
     val nm = getSystemService(NotificationManager::class.java)
-    val timerId = if (timer.status == TimerStatus.RINGING) ClockNotifications.ID_TIMER_RING else ClockNotifications.ID_TIMER
     // A dismissed notification stays dismissed; a ring always shows. The service has to post
-    // something once when it first starts, though, so a fresh start shows it regardless.
+    // something once when it first starts, though, so a fresh start shows the first timer regardless.
     val fresh = anchorId == 0
-    val showTimer = timer.active && (timer.status == TimerStatus.RINGING || !ClockEngine.timerDismissed || fresh)
-    val showStopwatch = stopwatch.active && (!ClockEngine.stopwatchDismissed || (fresh && !showTimer))
-    val timerNotification = if (showTimer) ClockNotifications.timer(this, timer) else null
+    val shown = timers.filterIndexed { i, t ->
+      t.status == TimerStatus.RINGING || !ClockEngine.timerDismissed(t.id) || (fresh && i == 0)
+    }
+    // Ringing timers first, so the foreground anchor is the loudest one.
+    val ordered = shown.sortedByDescending { it.status == TimerStatus.RINGING }
+    val timerNotes = ordered.map { t -> notificationId(t) to ClockNotifications.timer(this, t) }
+    val showStopwatch = stopwatch.active && (!ClockEngine.stopwatchDismissed || (fresh && timerNotes.isEmpty()))
     val stopwatchNotification = if (showStopwatch) ClockNotifications.stopwatch(this, stopwatch) else null
 
     when {
-      timerNotification != null -> {
-        promote(timerId, timerNotification)
+      timerNotes.isNotEmpty() -> {
+        val (anchor, note) = timerNotes.first()
+        promote(anchor, note)
+        timerNotes.drop(1).forEach { (id, n) -> nm.notify(id, n) }
         if (stopwatchNotification != null) nm.notify(ClockNotifications.ID_STOPWATCH, stopwatchNotification)
         else if (!stopwatch.active) nm.cancel(ClockNotifications.ID_STOPWATCH)
       }
       stopwatchNotification != null -> promote(ClockNotifications.ID_STOPWATCH, stopwatchNotification)
       // Running, but the user dismissed what was showing: keep running quietly.
-      timer.active || stopwatch.active -> Unit
+      timers.isNotEmpty() || stopwatch.active -> Unit
       else -> {
         // Started for a change that was undone before we ran: Android still requires one
         // startForeground call before the service may stop.
@@ -90,18 +98,20 @@ class ClockService : Service() {
         stopSelf()
       }
     }
-    // Clear whichever timer notification no longer applies (running vs. time's up, or none).
-    if (!timer.active || timerId != ClockNotifications.ID_TIMER) nm.cancel(ClockNotifications.ID_TIMER)
-    if (!timer.active || timerId != ClockNotifications.ID_TIMER_RING) nm.cancel(ClockNotifications.ID_TIMER_RING)
+    // Clear every timer notification that no longer applies: ended, dismissed, or running vs. ringing.
+    val keep = timerNotes.map { it.first }.toSet()
+    (ClockNotifications.allTimerIds() + ClockNotifications.LEGACY_TIMER_IDS).filterNot { it in keep }.forEach(nm::cancel)
 
     handler.removeCallbacks(progressTick)
-    if (ClockNotifications.liveUpdates && showTimer && timer.status == TimerStatus.RUNNING) handler.postDelayed(progressTick, 1_000)
+    if (ClockNotifications.liveUpdates && shown.any { it.status == TimerStatus.RUNNING }) handler.postDelayed(progressTick, 1_000)
   }
 
-  private fun notifyTimer() {
-    val timer = ClockEngine.timer.value
-    if (!timer.active || ClockEngine.timerDismissed) return
-    getSystemService(NotificationManager::class.java).notify(ClockNotifications.ID_TIMER, ClockNotifications.timer(this, timer))
+  private fun notificationId(t: TimerState) =
+    if (t.status == TimerStatus.RINGING) ClockNotifications.ringId(t) else ClockNotifications.timerId(t)
+
+  private fun notifyTimers(running: List<TimerState>) {
+    val nm = getSystemService(NotificationManager::class.java)
+    running.filterNot { ClockEngine.timerDismissed(it.id) }.forEach { nm.notify(ClockNotifications.timerId(it), ClockNotifications.timer(this, it)) }
   }
 
   private fun promote(id: Int, notification: Notification) {
@@ -114,15 +124,17 @@ class ClockService : Service() {
     anchorId = id
   }
 
-  private fun startRinging() {
+  /** One sound for however many timers are ringing; each ring still stops on its own limit. */
+  private fun startRinging(ringing: List<TimerState>) {
+    handler.removeCallbacks(ringLimit)
+    val oldest = ringing.minOf { it.endAt }
+    val left = ClockEngine.RING_LIMIT_MS - (System.currentTimeMillis() - oldest)
+    handler.postDelayed(ringLimit, left.coerceAtLeast(1_000))
     if (player != null) return
     acquireWakeLock()
     val settings = AlarmStore.get(this).settings()
     player = AlarmSound.player(this, AlarmSound.resolve(this, settings.defaultSoundUri))?.apply { start() }
     AlarmSound.vibrate(this)
-    handler.removeCallbacks(ringLimit)
-    val left = ClockEngine.RING_LIMIT_MS - (System.currentTimeMillis() - ClockEngine.timer.value.endAt)
-    handler.postDelayed(ringLimit, left.coerceAtLeast(1_000))
   }
 
   private fun stopRinging() {

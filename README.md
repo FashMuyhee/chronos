@@ -36,6 +36,9 @@ Jetpack Compose module. The JavaScript side only draws the screens.
 - A morphing timer face: a twelve-scallop cookie that turns while running, melts into a
   circle when paused, and bursts into a sun when time is up. The ring around it always
   shows the true time left. Tap the face to pause or resume.
+- Up to six timers at once (say, rice on the stove and pepper drying outside), shown as a
+  grid or a list. Each is numbered and has its own color and shape (Timer 1 is a cookie,
+  Timer 2 a blue clover, and so on), carried through to its notification and "Time's up" screen.
 - At zero it rings with the alarm sound and vibration. You get a heads-up notification
   with Stop and +1 min, or a full-screen "Time's up" if the phone is locked.
 

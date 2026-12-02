@@ -5,6 +5,7 @@ import android.media.RingtoneManager
 import android.net.Uri
 import expo.modules.chronosalarms.clock.ClockEngine
 import expo.modules.chronosalarms.clock.StopwatchStatus
+import expo.modules.chronosalarms.clock.TimerState
 import expo.modules.chronosalarms.clock.TimerStatus
 import expo.modules.chronosalarms.data.Alarm
 import expo.modules.chronosalarms.data.AlarmKind
@@ -156,27 +157,38 @@ object ClockCommands {
 
   // region Timer and stopwatch
 
-  /** Starts a countdown. Chronos has one timer, so this replaces any that is running. */
+  /** Adds a countdown beside any already running. */
   fun startTimer(context: Context, seconds: Int): Outcome {
     val s = seconds.coerceIn(1, MAX_TIMER_SECONDS)
-    ClockEngine.startTimer(context, s * 1000L)
-    return Outcome("Timer set for ${formatDuration(s)}")
+    val t = ClockEngine.startTimer(context, s * 1000L)
+      ?: return Outcome("You already have ${ClockEngine.MAX_TIMERS} timers", TIMER)
+    return Outcome("${t.name()} set for ${formatDuration(s)}")
   }
 
-  /** Stops a ringing timer, or cancels one that is counting down. */
+  /** Stops every ringing timer; with none ringing, cancels the most recent countdown. */
   fun dismissTimer(context: Context): Outcome {
     ClockEngine.load(context)
-    val status = ClockEngine.timer.value.status
-    if (status == TimerStatus.IDLE) return Outcome("No timer is running")
-    ClockEngine.resetTimer(context)
-    return Outcome(if (status == TimerStatus.RINGING) "Timer stopped" else "Timer cancelled")
+    val timers = ClockEngine.timers.value
+    val ringing = timers.count { it.status == TimerStatus.RINGING }
+    if (ringing > 0) {
+      ClockEngine.stopRinging(context)
+      return Outcome(if (ringing == 1) "Timer stopped" else "$ringing timers stopped")
+    }
+    val last = timers.lastOrNull() ?: return Outcome("No timer is running")
+    ClockEngine.resetTimer(context, last.id)
+    return Outcome("${last.name()} cancelled")
+  }
+
+  /** The timer a bare "pause/resume/add a minute" means: ringing first, then the newest that fits. */
+  private fun targetTimer(accept: (TimerState) -> Boolean): TimerState? {
+    val timers = ClockEngine.timers.value.filter(accept)
+    return timers.firstOrNull { it.status == TimerStatus.RINGING } ?: timers.lastOrNull()
   }
 
   /** In-app features reachable from App Actions ("open stopwatch in Chronos") and shortcuts. */
   fun feature(context: Context, id: String): Outcome {
     ClockEngine.load(context)
     val sw = ClockEngine.stopwatch.value
-    val timer = ClockEngine.timer.value
     return when (id) {
       "alarms" -> Outcome(null, ALARMS)
       "new_alarm" -> Outcome(null, "alarm/new")
@@ -200,16 +212,19 @@ object ClockCommands {
         Outcome(null, STOPWATCH)
       }
       "pause_timer" -> {
-        if (timer.status != TimerStatus.RUNNING) Outcome("Timer isn't running", TIMER)
-        else { ClockEngine.pauseTimer(context); Outcome(null, TIMER) }
+        val t = targetTimer { it.status == TimerStatus.RUNNING }
+        if (t == null) Outcome("No timer is running", TIMER)
+        else { ClockEngine.pauseTimer(context, t.id); Outcome(null, TIMER) }
       }
       "resume_timer" -> {
-        if (timer.status != TimerStatus.PAUSED) Outcome("Timer isn't paused", TIMER)
-        else { ClockEngine.resumeTimer(context); Outcome(null, TIMER) }
+        val t = targetTimer { it.status == TimerStatus.PAUSED }
+        if (t == null) Outcome("No timer is paused", TIMER)
+        else { ClockEngine.resumeTimer(context, t.id); Outcome(null, TIMER) }
       }
       "add_timer_minute" -> {
-        if (timer.status == TimerStatus.IDLE) Outcome("No timer is running", TIMER)
-        else { ClockEngine.addMinute(context); Outcome("Added 1 minute", TIMER) }
+        val t = targetTimer { true }
+        if (t == null) Outcome("No timer is running", TIMER)
+        else { ClockEngine.addMinute(context, t.id); Outcome("Added 1 minute", TIMER) }
       }
       "cancel_timer" -> dismissTimer(context).copy(open = TIMER)
       else -> Outcome(null, ALARMS)

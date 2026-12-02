@@ -16,15 +16,22 @@ enum class TimerStatus(val id: String) {
 }
 
 /**
- * The countdown timer. All times are wall-clock epoch milliseconds so they survive the process
- * being killed and match the notification chronometer, which counts in the same clock.
+ * One countdown timer. Several can run at once; each is told apart by its [style], which picks
+ * its color, shape and number ("Timer 2") and is unique among live timers, so it also serves as
+ * the timer's slot for its exact alarm and notification ids.
+ *
+ * All times are wall-clock epoch milliseconds so they survive the process being killed and match
+ * the notification chronometer, which counts in the same clock.
  *
  * - RUNNING / RINGING: [endAt] is when it reaches (or reached) zero.
  * - PAUSED: [remainingMs] is frozen.
  * [totalMs] is the length including any "+1 min", which the progress ring measures against.
- * [lastMs] is the last length the user started, offered again after the timer ends.
+ * [lastMs] is the length the user started, shown on the "Time's up" screen.
+ * A timer that is stopped or cancelled is removed, so a live list never holds IDLE timers.
  */
 data class TimerState(
+  val id: String = "",
+  val style: Int = 0,
   val status: TimerStatus = TimerStatus.IDLE,
   val totalMs: Long = 0,
   val endAt: Long = 0,
@@ -39,7 +46,12 @@ data class TimerState(
     TimerStatus.IDLE -> 0
   }
 
+  /** "Timer 1" to "Timer 6": the number goes with the color, so Timer 2 is always blue. */
+  fun name(): String = "Timer ${style + 1}"
+
   fun toJson(): JSONObject = JSONObject()
+    .put("id", id)
+    .put("style", style)
     .put("status", status.id)
     .put("totalMs", totalMs)
     .put("endAt", endAt)
@@ -47,6 +59,8 @@ data class TimerState(
     .put("lastMs", lastMs)
 
   fun toMap(): Map<String, Any> = mapOf(
+    "id" to id,
+    "style" to style,
     "status" to status.id,
     "totalMs" to totalMs.toDouble(),
     "endAt" to endAt.toDouble(),
@@ -56,6 +70,8 @@ data class TimerState(
 
   companion object {
     fun fromJson(o: JSONObject) = TimerState(
+      id = o.optString("id"),
+      style = o.optInt("style"),
       status = TimerStatus.from(o.optString("status")),
       totalMs = o.optLong("totalMs"),
       endAt = o.optLong("endAt"),

@@ -67,15 +67,15 @@ class ChronosAlarmsModule : Module() {
       clockMap(null)
     }
 
+    /** Adds a timer. Null when every timer slot is taken. */
     Function("startTimer") { durationMs: Double ->
-      ClockEngine.startTimer(context, durationMs.toLong())
-      ClockEngine.timer.value.toMap()
+      ClockEngine.startTimer(context, durationMs.toLong())?.toMap()
     }
 
-    Function("pauseTimer") { ClockEngine.pauseTimer(context); ClockEngine.timer.value.toMap() }
-    Function("resumeTimer") { ClockEngine.resumeTimer(context); ClockEngine.timer.value.toMap() }
-    Function("addTimerMinute") { ClockEngine.addMinute(context); ClockEngine.timer.value.toMap() }
-    Function("resetTimer") { ClockEngine.resetTimer(context); ClockEngine.timer.value.toMap() }
+    Function("pauseTimer") { id: String -> ClockEngine.pauseTimer(context, id); ClockEngine.timer(id)?.toMap() }
+    Function("resumeTimer") { id: String -> ClockEngine.resumeTimer(context, id); ClockEngine.timer(id)?.toMap() }
+    Function("addTimerMinute") { id: String -> ClockEngine.addMinute(context, id); ClockEngine.timer(id)?.toMap() }
+    Function("resetTimer") { id: String -> ClockEngine.resetTimer(context, id) }
 
     Function("startStopwatch") { ClockEngine.startStopwatch(context); ClockEngine.stopwatch.value.toMap() }
     Function("pauseStopwatch") { ClockEngine.pauseStopwatch(context); ClockEngine.stopwatch.value.toMap() }
@@ -327,7 +327,7 @@ class ChronosAlarmsModule : Module() {
 
   private fun clockMap(changed: String?): Map<String, Any?> = mapOf(
     "changed" to changed,
-    "timer" to ClockEngine.timer.value.toMap(),
+    "timers" to ClockEngine.timers.value.map { it.toMap() },
     "stopwatch" to ClockEngine.stopwatch.value.toMap()
   )
 

@@ -27,7 +27,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.toShape
@@ -42,6 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
@@ -72,24 +72,33 @@ class TimerRingingActivity : ComponentActivity() {
 
     val settings = AlarmStore.get(this).settings()
     setContent {
-      val timer by ClockEngine.timer.collectAsState()
-      LaunchedEffect(timer.status) {
-        if (timer.status != TimerStatus.RINGING) finish()
+      val timers by ClockEngine.timers.collectAsState()
+      // The timer that has been ringing longest; stopping it moves on to the next one.
+      val ringing = timers.filter { it.status == TimerStatus.RINGING }
+      val timer = ringing.minByOrNull { it.endAt }
+      LaunchedEffect(timer == null) {
+        if (timer == null) finish()
       }
-      ChronosTheme(palette = settings.palette, theme = settings.theme) {
-        TimesUp(
-          timer = timer,
-          onAddMinute = { ClockEngine.addMinute(this) },
-          onStop = { ClockEngine.resetTimer(this) }
-        )
+      if (timer != null) {
+        ChronosTheme(palette = settings.palette, theme = settings.theme) {
+          TimesUp(
+            timer = timer,
+            othersRinging = ringing.size - 1,
+            onAddMinute = { ClockEngine.addMinute(this, timer.id) },
+            onStop = { ClockEngine.resetTimer(this, timer.id) }
+          )
+        }
       }
     }
   }
 }
 
 @Composable
-private fun TimesUp(timer: TimerState, onAddMinute: () -> Unit, onStop: () -> Unit) {
+private fun TimesUp(timer: TimerState, othersRinging: Int, onAddMinute: () -> Unit, onStop: () -> Unit) {
   val cs = MaterialTheme.colorScheme
+  val style = TimerStyles.of(timer.style)
+  val (accent, container, onContainer) =
+    TimerStyles.colors(timer.style, cs.surface.luminance() < 0.5f, cs.primary, cs.primaryContainer, cs.onPrimaryContainer)
   val reduceMotion = animationsOff(LocalContext.current)
   var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
   LaunchedEffect(Unit) {
@@ -119,26 +128,36 @@ private fun TimesUp(timer: TimerState, onAddMinute: () -> Unit, onStop: () -> Un
       modifier = Modifier
         .size(168.dp)
         .graphicsLayer { scaleX = pulse.value; scaleY = pulse.value; rotationZ = (pulse.value - 1f) * 90f }
-        .clip(MaterialShapes.Cookie9Sided.toShape())
-        .background(cs.primaryContainer),
+        .clip(style.shape.toShape())
+        .background(container),
       contentAlignment = Alignment.Center
     ) {
       Icon(
         painter = painterResource(R.drawable.chronos_ic_hourglass_top),
         contentDescription = null,
-        tint = cs.onPrimaryContainer,
+        tint = onContainer,
         modifier = Modifier.size(72.dp)
       )
     }
     Spacer(Modifier.height(40.dp))
     Text("Time's up", style = MaterialTheme.typography.displayMedium, color = cs.onSurface)
+    Spacer(Modifier.height(4.dp))
+    Text(timer.name(), style = MaterialTheme.typography.headlineSmall, color = accent)
     Spacer(Modifier.height(8.dp))
     Text(
       "−" + ClockNotifications.formatClock(over).let { if (over < 1000) "0:00" else it },
-      style = TextStyle(fontFamily = ChronosDisplayFamily, fontSize = 40.sp, color = cs.primary, fontFeatureSettings = "tnum")
+      style = TextStyle(fontFamily = ChronosDisplayFamily, fontSize = 40.sp, color = accent, fontFeatureSettings = "tnum")
     )
     Spacer(Modifier.height(4.dp))
     Text("${ClockNotifications.formatLength(timer.lastMs)} timer", style = MaterialTheme.typography.bodyLarge, color = cs.onSurfaceVariant)
+    if (othersRinging > 0) {
+      Spacer(Modifier.height(4.dp))
+      Text(
+        if (othersRinging == 1) "1 more timer is ringing" else "$othersRinging more timers are ringing",
+        style = MaterialTheme.typography.bodyMedium,
+        color = cs.onSurfaceVariant
+      )
+    }
     Spacer(Modifier.height(56.dp))
     Row(verticalAlignment = Alignment.CenterVertically) {
       FilledTonalButton(onClick = onAddMinute, modifier = Modifier.height(64.dp)) {

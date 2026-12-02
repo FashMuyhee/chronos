@@ -61,7 +61,11 @@ export type AlarmSettings = {
   defaultSoundUri: string | null;
   defaultSoundTitle: string | null;
   setupDone: boolean;
+  /** How the Timer page lays out two or more timers. */
+  timerLayout: TimerLayout;
 };
+
+export type TimerLayout = 'grid' | 'list';
 
 export type NextAlarm = {
   alarmId: string;
@@ -92,12 +96,20 @@ export type PickedSound =
 
 export type TimerStatus = 'idle' | 'running' | 'paused' | 'ringing';
 
+/** How many timers can run at once: one per style. */
+export const MAX_TIMERS = 6;
+
 /**
- * The countdown timer, owned by native code. Times are epoch milliseconds (Date.now()'s clock).
+ * One countdown timer, owned by native code. Times are epoch milliseconds (Date.now()'s clock).
  * Running or ringing: `endAt` is when it hits zero. Paused: `remainingMs` is frozen.
- * `totalMs` includes any "+1 min"; `lastMs` is the last length started.
+ * `totalMs` includes any "+1 min"; `lastMs` is the length started.
+ * `style` (0 to MAX_TIMERS - 1) picks its color, shape and number (style 1 is "Timer 2") and
+ * is unique among live timers.
+ * Stopped or cancelled timers are removed, so a live timer is never `idle`.
  */
 export type TimerState = {
+  id: string;
+  style: number;
   status: TimerStatus;
   totalMs: number;
   endAt: number;
@@ -117,7 +129,8 @@ export type StopwatchState = {
 
 export type ClockState = {
   changed: 'timer' | 'stopwatch' | null;
-  timer: TimerState;
+  /** In the order they were started. */
+  timers: TimerState[];
   stopwatch: StopwatchState;
 };
 
@@ -154,12 +167,13 @@ declare class ChronosAlarmsModule extends NativeModule<ChronosAlarmsEvents> {
   pickSound(currentUri: string | null): Promise<PickedSound>;
 
   getClock(): ClockState;
-  startTimer(durationMs: number): TimerState;
-  pauseTimer(): TimerState;
-  resumeTimer(): TimerState;
-  addTimerMinute(): TimerState;
-  /** Cancels a running timer or stops a ringing one. */
-  resetTimer(): TimerState;
+  /** Adds a timer beside any running. Null when all {@link MAX_TIMERS} are in use. */
+  startTimer(durationMs: number): TimerState | null;
+  pauseTimer(id: string): TimerState | null;
+  resumeTimer(id: string): TimerState | null;
+  addTimerMinute(id: string): TimerState | null;
+  /** Cancels a running timer or stops a ringing one, removing it. */
+  resetTimer(id: string): void;
   startStopwatch(): StopwatchState;
   pauseStopwatch(): StopwatchState;
   lapStopwatch(): StopwatchState;
